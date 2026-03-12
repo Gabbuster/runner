@@ -2,6 +2,12 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { RoutePoint } from '@shared/schema';
 import { compressRouteForStorage } from "@/lib/route-compress";
 
+export interface LapSplit {
+  lapNumber: number;    // 1, 2, 3, ...
+  lapTimeSeconds: number; // time for this specific km
+  cumulativeSeconds: number; // total elapsed time at this km mark
+}
+
 // Accept only reasonably accurate points
 const MAX_ACCEPTED_ACCURACY_M = 35;
 
@@ -27,6 +33,12 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function formatDebugTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 export function useRunTracker() {
   const [isActive, setIsActive] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -36,6 +48,7 @@ export function useRunTracker() {
   const [duration, setDuration] = useState(0);
   const [currentPace, setCurrentPace] = useState(0);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [lapSplits, setLapSplits] = useState<LapSplit[]>([]);
 
   const watchId = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -47,6 +60,8 @@ export function useRunTracker() {
   const lastAcceptedTsRef = useRef<number>(0);
   const lastUiTsRef = useRef<number>(0);
   const mountedRef = useRef(true);
+  const lastLapKmRef = useRef(0);
+  const lastLapDurationRef = useRef(0);
   
   useEffect(() => { pausedRef.current = isPaused; }, [isPaused]);
 
@@ -117,6 +132,28 @@ export function useRunTracker() {
           distanceRef.current += dM;
           setDistance(distanceRef.current);
 
+          // Lap split detection: check if we crossed a new km boundary
+          const currentKm = Math.floor(distanceRef.current / 1000);
+          if (currentKm > lastLapKmRef.current) {
+            const cumulativeTime = durationRef.current;
+            const lapTime = cumulativeTime - lastLapDurationRef.current;
+            const newLap: LapSplit = {
+              lapNumber: currentKm,
+              lapTimeSeconds: lapTime,
+              cumulativeSeconds: cumulativeTime,
+            };
+            lastLapKmRef.current = currentKm;
+            lastLapDurationRef.current = cumulativeTime;
+            setLapSplits(prev => [...prev, newLap]);
+
+            const lapMin = Math.floor(lapTime / 60);
+            const lapSec = lapTime % 60;
+            console.debug(
+              `[LAP ${currentKm}] 1km lap time: ${lapMin}:${lapSec.toString().padStart(2, '0')} | ` +
+              `Total: ${formatDebugTime(cumulativeTime)} | Distance: ${(distanceRef.current / 1000).toFixed(2)} km`
+            );
+          }
+
           if (computedSpeed > 0.3) {
             setCurrentPace((1000 / computedSpeed) / 60);
           }
@@ -170,10 +207,13 @@ export function useRunTracker() {
     durationRef.current = 0;
     pausedRef.current = false;
     startTimeRef.current = Date.now();
+    lastLapKmRef.current = 0;
+    lastLapDurationRef.current = 0;
     setRoute([]);
     setDistance(0);
     setDuration(0);
     setCurrentPace(0);
+    setLapSplits([]);
     setIsPaused(false);
     setIsActive(true);
     attachWatch();
@@ -210,7 +250,7 @@ export function useRunTracker() {
 
   return {
     isActive, isPaused, distance, duration,
-    currentPace, route, currentPosition, gpsError,
+    currentPace, route, currentPosition, gpsError, lapSplits,
     startRun, pauseRun, resumeRun, stopRun, getRunData
   };
 }

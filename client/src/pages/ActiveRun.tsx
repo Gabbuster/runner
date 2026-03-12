@@ -69,7 +69,7 @@ export default function ActiveRun() {
   const queryClient = useQueryClient();
   const {
     isActive, isPaused, distance, duration,
-    currentPace, route, currentPosition, gpsError,
+    currentPace, route, currentPosition, gpsError, lapSplits,
     startRun, pauseRun, resumeRun, stopRun
   } = useRunTracker();
 
@@ -257,6 +257,25 @@ export default function ActiveRun() {
               <span className="text-[10px] text-muted-foreground font-medium">/km</span>
             </div>
           </div>
+
+          {lapSplits.length > 0 && (
+            <div className="mb-4 mx-auto w-full max-w-xs" data-testid="lap-splits">
+              <span className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground font-bold block text-center mb-1">Lap Splits (1 km)</span>
+              <div className="bg-secondary/50 rounded-lg border border-border/30 px-3 py-2 space-y-1 max-h-28 overflow-y-auto">
+                {lapSplits.map((lap) => {
+                  const lapMin = Math.floor(lap.lapTimeSeconds / 60);
+                  const lapSec = lap.lapTimeSeconds % 60;
+                  return (
+                    <div key={lap.lapNumber} className="flex justify-between items-center text-xs">
+                      <span className="text-muted-foreground font-medium">Km {lap.lapNumber}</span>
+                      <span className="font-bold text-primary">{lapMin}:{lapSec.toString().padStart(2, '0')}</span>
+                      <span className="text-muted-foreground text-[10px]">{formatDuration(lap.cumulativeSeconds)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {!isLocked ? (
             <div className="flex items-center justify-center gap-8 animate-fade-in">
