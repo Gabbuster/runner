@@ -14,44 +14,49 @@ export interface IStorage {
   createRun(run: InsertRun): Promise<Run>;
   getRuns(): Promise<Run[]>;
   getRun(id: number): Promise<Run | undefined>;
-  
+
   // Badges
   createBadge(badge: InsertBadge): Promise<Badge>;
   getBadges(): Promise<Badge[]>;
-  
+
   // Sync
   syncRuns(runs: InsertRun[]): Promise<number>;
 }
 
+function requireDb() {
+  if (!db) {
+    throw new Error("Database not configured. Set DATABASE_URL to enable server-side storage.");
+  }
+  return db;
+}
+
 export class DatabaseStorage implements IStorage {
   async createRun(run: InsertRun): Promise<Run> {
-    const [newRun] = await db.insert(runs).values(run).returning();
+    const [newRun] = await requireDb().insert(runs).values(run).returning();
     return newRun;
   }
 
   async getRuns(): Promise<Run[]> {
-    return await db.select().from(runs).orderBy(runs.startTime);
+    return await requireDb().select().from(runs).orderBy(runs.startTime);
   }
 
   async getRun(id: number): Promise<Run | undefined> {
-    const [run] = await db.select().from(runs).where(eq(runs.id, id));
+    const [run] = await requireDb().select().from(runs).where(eq(runs.id, id));
     return run;
   }
 
   async createBadge(badge: InsertBadge): Promise<Badge> {
-    const [newBadge] = await db.insert(badges).values(badge).returning();
+    const [newBadge] = await requireDb().insert(badges).values(badge).returning();
     return newBadge;
   }
 
   async getBadges(): Promise<Badge[]> {
-    return await db.select().from(badges);
+    return await requireDb().select().from(badges);
   }
 
   async syncRuns(newRuns: InsertRun[]): Promise<number> {
     if (newRuns.length === 0) return 0;
-    // In a real app, we'd handle upserts/duplicates here
-    // For now, we just insert them
-    const result = await db.insert(runs).values(newRuns).returning();
+    const result = await requireDb().insert(runs).values(newRuns).returning();
     return result.length;
   }
 }
